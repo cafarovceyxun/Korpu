@@ -84,7 +84,7 @@ final class HelperRunner: Runner {
         c.setCodeSigningRequirement(HelperInfo.requirement(HelperInfo.service))
         c.resume()
         connection = c
-        let failure: String? = await call("Sistem xidməti cavab vermir.") { $0.start(profile: data, direct: direct, reply: $1) }
+        let failure: String? = await call("Sistem xidməti cavab vermir. Ayarlar → «Xidməti sil», sonra «Quraşdır» basın.", timeout: 20) { $0.start(profile: data, direct: direct, reply: $1) }
         if let failure { await stop(); throw AppError(failure) }
     }
 
@@ -99,11 +99,13 @@ final class HelperRunner: Runner {
         await call((false, [])) { h, done in h.status { done(($0, $1)) } }
     }
 
-    /// XPC ya cavab, ya xəta verir; ikisi də gəlsə davam yalnız bir dəfə işləyir.
-    private func call<T>(_ fallback: T, _ body: (HelperProtocol, @escaping (T) -> Void) -> Void) async -> T {
+    /// Launchd xidməti işə sala bilməsə (məs. tətbiqin imzası dəyişib) nə cavab, nə xəta gəlir,
+    /// ona görə vaxt həddi var. Davam hər halda yalnız bir dəfə işləyir.
+    private func call<T>(_ fallback: T, timeout: Double = 5, _ body: (HelperProtocol, @escaping (T) -> Void) -> Void) async -> T {
         guard let c = connection else { return fallback }
         return await withCheckedContinuation { k in
             let once = Once { k.resume(returning: $0 as T) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { once.fire(fallback) }
             guard let h = c.remoteObjectProxyWithErrorHandler({ _ in once.fire(fallback) }) as? HelperProtocol
             else { once.fire(fallback); return }
             body(h) { once.fire($0) }
