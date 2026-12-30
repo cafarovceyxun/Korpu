@@ -5,3 +5,4 @@ xcuserdata/
 .gradle/
 .kotlin/
 local.properties
+*.jks
