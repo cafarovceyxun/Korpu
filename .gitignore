@@ -1,3 +1,7 @@
 build/
 Vendor/
 .DS_Store
+xcuserdata/
+.gradle/
+.kotlin/
+local.properties
