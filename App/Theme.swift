@@ -2,16 +2,22 @@ import SwiftUI
 
 extension Color {
     /// Dəniz yaşılı: işıqlı və qaranlıq rejimdə ayrı ton.
-    static let bridge = Color(nsColor: NSColor(name: nil) { a in
-        a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(srgbRed: 0.31, green: 0.80, blue: 0.73, alpha: 1)
-            : NSColor(srgbRed: 0.02, green: 0.48, blue: 0.45, alpha: 1)
-    })
-    static let upload = Color(nsColor: NSColor(name: nil) { a in
-        a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(srgbRed: 0.98, green: 0.72, blue: 0.40, alpha: 1)
-            : NSColor(srgbRed: 0.76, green: 0.40, blue: 0.05, alpha: 1)
-    })
+    static let bridge = pair(light: (0.02, 0.48, 0.45), dark: (0.31, 0.80, 0.73))
+    static let upload = pair(light: (0.76, 0.40, 0.05), dark: (0.98, 0.72, 0.40))
+
+    private static func pair(light l: (Double, Double, Double), dark d: (Double, Double, Double)) -> Color {
+        #if os(macOS)
+        Color(nsColor: NSColor(name: nil) { a in
+            let c = a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? d : l
+            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
+        })
+        #else
+        Color(uiColor: UIColor { t in
+            let c = t.userInterfaceStyle == .dark ? d : l
+            return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
+        })
+        #endif
+    }
 }
 
 enum Fmt {
@@ -48,6 +54,7 @@ extension Session {
         default: "Dayandır"
         }
     }
+    #if os(macOS)
     var menuIcon: String {
         switch state {
         case .on: "lock.shield.fill"
@@ -55,4 +62,5 @@ extension Session {
         default: "shield.lefthalf.filled"
         }
     }
+    #endif
 }

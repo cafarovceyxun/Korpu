@@ -1,6 +1,15 @@
 import SwiftUI
 
 @main
+enum Main {
+    static func main() {
+        guard CommandLine.arguments.contains("--check-service") else { return KorpuApp.main() }
+        setlinebuf(stdout)
+        Task { exit(await HelperRunner.check() ? 0 : 1) }
+        RunLoop.main.run()
+    }
+}
+
 struct KorpuApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var session = AppDelegate.session

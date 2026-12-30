@@ -40,6 +40,7 @@ final class Session: ObservableObject {
     private let defaults = UserDefaults.standard
     private let store: Bool
     private var loop: Task<Void, Never>?
+    private let keys = Lookup()
     private var checkNow = false
     private var counter = 0
     private let path = NWPathMonitor()
@@ -133,9 +134,13 @@ final class Session: ObservableObject {
     }
 
     private func bringUp(_ p: Profile, _ mode: TunnelMode, _ runner: Runner) async throws {
+        guard let hit = try await Net.probe([p])[p.id] else { throw AppError("Server cavab vermir. Domen bloklana bilər.") }
+        try Task.checkCancellation()
+        if !hit.privateDNS { note("Şifrəli DNS cavab vermədi, ünvan adi DNS ilə tapıldı") }
         var target = p
-        if mode == .tunnel { target.address = try await Net.resolve(p.address) }
-        try await runner.start(target, direct: XrayConfig.rules(from: settings.directText))
+        target.address = hit.ip
+        if hit.route == .ech { try await keys.serve(.init(host: hit.ip, port: p.port)) }
+        try await runner.start(target, route: hit.route, direct: XrayConfig.rules(from: settings.directText))
         if mode == .tunnel { try await offMain { try SystemNetwork.useDNS(["1.1.1.1", "8.8.8.8"]) } }
         guard let ms = await Net.latency(proxy: port(mode)) else {
             throw AppError("Server cavab vermir. Domen bloklana bilər.")
@@ -148,7 +153,7 @@ final class Session: ObservableObject {
         samples = []; total = .init()
         checkNow = false
         state = .on
-        note("\(p.name): qoşuldu, \(ms) ms")
+        note("\(p.name): qoşuldu, \(ms) ms\(hit.route.label)")
         Task { [weak self] in
             let e = await Net.exit(proxy: self?.port(mode))
             if self?.active == p { self?.exit = e }
@@ -185,6 +190,7 @@ final class Session: ObservableObject {
             do { try await offMain { try SystemNetwork.restore() } } catch { message = error.localizedDescription }
         }
         await runner.stop()
+        keys.stop()
         active = nil; since = nil; latency = nil; exit = nil
     }
 
@@ -212,7 +218,7 @@ final class Session: ObservableObject {
         Task {
             do {
                 let r = try await Net.probe(profiles)
-                probes = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, r[$0.id]) })
+                probes = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, r[$0.id]?.ms) })
             } catch { message = error.localizedDescription }
             probing = false
         }

@@ -58,35 +58,67 @@ enum Net {
         return Counters(down: (v["downlink"] as? NSNumber)?.int64Value ?? 0, up: (v["uplink"] as? NSNumber)?.int64Value ?? 0)
     }
 
-    /// Tunel qurulandan sonra ad sorğusu tunelin özünə düşərdi, ona görə ünvan əvvəlcədən tapılır.
-    static func resolve(_ host: String) async throws -> String {
-        if Profile.isIPv4(host) { return host }
-        return try await offMain {
-            var hints = addrinfo(), list: UnsafeMutablePointer<addrinfo>?
-            hints.ai_family = AF_INET
-            hints.ai_socktype = SOCK_STREAM
-            guard getaddrinfo(host, nil, &hints, &list) == 0, let first = list else { throw AppError("\(host) ünvanı tapılmadı.") }
-            defer { freeaddrinfo(list) }
-            var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-            var a = first.pointee.ai_addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
-            inet_ntop(AF_INET, &a, &buf, socklen_t(buf.count))
-            return String(cString: buf)
-        }
-    }
+    struct Hit { var ip: String; var route: Route; var ms: Int; var privateDNS = true }
 
-    /// Hər serveri ayrıca yoxlayır: hamısı bir müvəqqəti Xray prosesində, öz portunda.
-    static func probe(_ profiles: [Profile]) async throws -> [UUID: Int] {
-        let list = profiles.compactMap { p in XrayProcess.freePort().map { (profile: p, port: $0) } }
-        let config = try XrayConfig.probe(list)
+    /// Hər serverə işləyən yolu tapır: hamısı bir müvəqqəti Xray prosesində, hər yol öz portunda. Cavab verməyən server nəticədə olmur.
+    static func probe(_ profiles: [Profile]) async throws -> [UUID: Hit] {
+        // Eyni domen bir dəfə axtarılır.
+        let places = Set(profiles.map { Lookup.Place(host: $0.address, port: $0.port) })
+        let found = await withTaskGroup(of: (Lookup.Place, Lookup.Answer?).self) { g in
+            for p in places { g.addTask { (p, await Lookup.find(p)) } }
+            var r: [Lookup.Place: Lookup.Answer] = [:]
+            for await (p, a) in g { r[p] = a }
+            return r
+        }
+        var list: [(profile: Profile, route: Route, ech: String, port: Int)] = []
+        for p in profiles {
+            let a = found[.init(host: p.address, port: p.port)]
+            let first = Route.last(p.id)
+            var target = p
+            if let a { target.address = a.ip }
+            for route in [first] + Route.allCases.filter({ $0 != first }) where route != .ech || !(a?.ech ?? "").isEmpty {
+                if let port = XrayProcess.freePort() { list.append((target, route, a?.ech ?? "", port)) }
+            }
+        }
+        let entries = list, config = try XrayConfig.probe(entries)
         let xray = XrayProcess()
-        try await offMain { try xray.start(binary: LocalRunner.binary, config: config, ports: list.map(\.port), redact: { $0 }) }
-        let out = await withTaskGroup(of: (UUID, Int?).self) { g in
-            for e in list { g.addTask { (e.profile.id, await latency(proxy: e.port)) } }
-            var r: [UUID: Int] = [:]
-            for await (id, ms) in g { r[id] = ms }
+        try await offMain { try xray.start(binary: LocalRunner.binary, config: config, ports: entries.map(\.port), redact: { $0 }) }
+        let out = await withTaskGroup(of: (UUID, Hit?).self) { g in
+            for p in profiles { g.addTask { (p.id, await race(entries.filter { $0.profile.id == p.id })) } }
+            var r: [UUID: Hit] = [:]
+            for await (id, hit) in g { if var hit, let p = profiles.first(where: { $0.id == id }) {
+                hit.privateDNS = found[.init(host: p.address, port: p.port)]?.private ?? false
+                hit.route.remember(id)
+                r[id] = hit
+            } }
             return r
         }
         try? await offMain { xray.stop() }
         return out
+    }
+
+    /// Yollar 1,5 saniyə fərqlə başlayır, ilk işləyən seçilir: bağlanmış yol cavabsız qalır və onu axıra qədər gözləmək olmaz.
+    private static func race(_ list: [(profile: Profile, route: Route, ech: String, port: Int)]) async -> Hit? {
+        await withTaskGroup(of: Hit?.self) { g in
+            for (i, e) in list.enumerated() {
+                g.addTask {
+                    if i > 0 { try? await Task.sleep(for: .seconds(1.5 * Double(i))) }
+                    guard !Task.isCancelled, let ms = await latency(proxy: e.port) else { return nil }
+                    return Hit(ip: e.profile.address, route: e.route, ms: ms)
+                }
+            }
+            for await hit in g { if let hit { g.cancelAll(); return hit } }
+            return nil
+        }
+    }
+}
+
+extension Route {
+    /// Son dəfə işləyən yol birinci sınanır.
+    static func last(_ id: UUID) -> Route { UserDefaults.standard.dictionary(forKey: "routes")?[id.uuidString].flatMap { ($0 as? String).flatMap(Route.init) } ?? .plain }
+    func remember(_ id: UUID) {
+        var all = UserDefaults.standard.dictionary(forKey: "routes") ?? [:]
+        all[id.uuidString] = rawValue
+        UserDefaults.standard.set(all, forKey: "routes")
     }
 }

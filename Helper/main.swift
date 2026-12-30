@@ -23,15 +23,16 @@ final class Helper: NSObject, HelperProtocol, NSXPCListenerDelegate {
         return true
     }
 
-    func start(profile: Data, direct: [String], reply: @escaping (String?) -> Void) {
+    func start(profile: Data, route: String, direct: [String], reply: @escaping (String?) -> Void) {
         queue.async { [self] in
             do {
                 let p = try JSONDecoder().decode(Profile.self, from: profile)
                 if let problem = p.problem { throw AppError(problem) }
+                guard let route = Route(rawValue: route) else { throw AppError("Yol düzgün deyil.") }
                 guard Profile.isIPv4(p.address) else { throw AppError("Server ünvanı IP olmalıdır.") }
                 down()
                 let binary = try trustedXray()
-                try xray.start(binary: binary, config: XrayConfig.make(p, mode: .tunnel, direct: direct),
+                try xray.start(binary: binary, config: XrayConfig.make(p, mode: .tunnel, route: route, direct: direct),
                                ports: [Ports.metrics], redact: p.redact)
                 blockIPv6(true)
                 reply(nil)

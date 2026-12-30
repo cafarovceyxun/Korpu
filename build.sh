@@ -7,6 +7,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -x Vendor/xray ] || ./fetch-xray.sh
+Engine/build.sh mac
+# Quraşdırılmış tətbiqin imzası saxlanır: macOS «Bütün trafik» xidmətini yalnız qeydiyyatdakı imza növü ilə işə salır.
+if [ "${1:-}" = install ] && [ -z "${IDENTITY:-}" ]; then
+  OLD=$(codesign -dvv /Applications/Korpu.app 2>&1 | sed -n 's/^Authority=//p' | head -1)
+  IDENTITY=$(security find-identity -v -p codesigning | awk -v n="\"$OLD\"" 'n != "\"\"" && index($0, n) {print $2; exit}')
+fi
 ID=${IDENTITY:-$(security find-identity -v -p codesigning | awk '/Apple Development/{print $2; exit}')}
 SIGN=(codesign -f -o runtime -s "${ID:--}"); [ -z "${RELEASE:-}" ] || SIGN+=(--timestamp)
 
@@ -14,6 +20,8 @@ A=build/Korpu.app; M=$A/Contents/MacOS
 rm -rf "$A"; mkdir -p "$M" "$A/Contents/Resources" "$A/Contents/Library/LaunchDaemons" build/Korpu.iconset
 cp Vendor/xray "$M/"
 "${SIGN[@]}" -i com.cafarovceyxun.korpu.xray "$M/xray"
+cp Vendor/korpu-dns "$M/"
+"${SIGN[@]}" -i com.cafarovceyxun.korpu.dns "$M/korpu-dns"
 TEAM=$(codesign -dv "$M/xray" 2>&1 | sed -n 's/^TeamIdentifier=//p'); [ "$TEAM" != "not set" ] || TEAM=
 echo "let signingTeam = \"$TEAM\"" > build/Team.swift
 

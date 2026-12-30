@@ -12,7 +12,7 @@ enum HelperInfo {
 
 /// Root xidməti yalnız profil qəbul edir; Xray konfiqurasiyasını özü qurur.
 @objc protocol HelperProtocol {
-    func start(profile: Data, direct: [String], reply: @escaping (String?) -> Void)
+    func start(profile: Data, route: String, direct: [String], reply: @escaping (String?) -> Void)
     func stop(reply: @escaping () -> Void)
     func status(reply: @escaping (Bool, [String]) -> Void)
 }

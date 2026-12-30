@@ -1,4 +1,3 @@
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -187,27 +186,11 @@ struct ShareServer: View {
             if let q = QR.make(profile.link) {
                 Image(nsImage: q).interpolation(.none).resizable().frame(width: 260, height: 260).padding(12).background(.white, in: .rect(cornerRadius: 10))
             }
-            Text("Telefonda v2rayNG ilə skan edin. Bu QR açardır, başqasına göndərməyin.")
+            Text("Telefonda Körpü ilə skan edin. Bu QR açardır, başqasına göndərməyin.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button("Bağla") { dismiss() }.keyboardShortcut(.defaultAction)
         }
         .padding(22).frame(width: 340)
-    }
-}
-
-enum QR {
-    static func read(_ url: URL) -> String? { CIImage(contentsOf: url).flatMap(read) }
-    static func read(_ image: NSImage) -> String? { image.tiffRepresentation.flatMap { CIImage(data: $0) }.flatMap(read) }
-    static func read(_ image: CIImage) -> String? {
-        let d = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
-        let found = d?.features(in: image).compactMap { ($0 as? CIQRCodeFeature)?.messageString } ?? []
-        return found.isEmpty ? nil : found.joined(separator: "\n")
-    }
-    static func make(_ text: String) -> NSImage? {
-        let f = CIFilter.qrCodeGenerator()
-        f.message = Data(text.utf8)
-        guard let o = f.outputImage?.transformed(by: .init(scaleX: 8, y: 8)), let c = CIContext().createCGImage(o, from: o.extent) else { return nil }
-        return NSImage(cgImage: c, size: o.extent.size)
     }
 }
 

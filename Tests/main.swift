@@ -60,5 +60,8 @@ for p in [ws, x] {
     expect(try accepts(XrayConfig.make(p, mode: .proxy, direct: ["az"])), "xray: \(p.network), proksi")
     expect(try accepts(XrayConfig.make(p, mode: .tunnel, direct: ["az"])), "xray: \(p.network), bütün trafik")
 }
-expect(try accepts(XrayConfig.probe([(ws, 10901), (x, 10902)])), "xray: gecikmə testi")
+for route in Route.allCases {
+    expect(try accepts(XrayConfig.make(ws, mode: .tunnel, route: route, direct: [])), "xray: \(route.rawValue) yolu")
+}
+expect(try accepts(XrayConfig.probe(Route.allCases.enumerated().map { ($1 == .plain ? ws : x, $1, "AEX+DQBBJAAgACC8PuljraCJymQwmO0C95IFO8qzJcxiyEBsrMW0hXJ7WQAEAAEAAQASY2xvdWRmbGFyZS1lY2guY29tAAA=", 10901 + $0) })), "xray: gecikmə testi")
 exit(failed == 0 ? 0 : 1)

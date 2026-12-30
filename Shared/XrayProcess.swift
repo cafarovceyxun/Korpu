@@ -1,11 +1,5 @@
 import Foundation
 
-struct AppError: LocalizedError {
-    let text: String
-    init(_ text: String) { self.text = text }
-    var errorDescription: String? { text }
-}
-
 /// Bir Xray prosesi. Konfiqurasiya stdin ilə verilir ki, sirlər diskə düşməsin.
 final class XrayProcess {
     private let lock = NSLock()
