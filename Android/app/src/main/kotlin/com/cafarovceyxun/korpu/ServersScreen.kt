@@ -147,7 +147,7 @@ fun ServersScreen(modifier: Modifier, add: () -> Unit) {
                     RadioButton(s.selected == p.id, null, Modifier.padding(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${p.address} · ${p.network.uppercase()}", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                        Text("${p.address} · ${p.kind}", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                     }
                     val ms = s.probes[p.id]
                     if (s.probing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -248,8 +248,10 @@ private fun EditDialog(profile: Profile, close: () -> Unit) {
 
     AlertDialog(close, {
         TextButton({
+            val base = p.copy(port = port.toIntOrNull() ?: 0, name = p.name.ifBlank { p.address })
             val sni = p.sni.ifBlank { p.address }
-            val n = p.copy(port = port.toIntOrNull() ?: 0, sni = sni, host = p.host.ifBlank { sni }, name = p.name.ifBlank { p.address })
+            val n = if (p.isReality) base.copy(host = p.sni, path = "/", mode = "")
+            else base.copy(sni = sni, host = p.host.ifBlank { sni }, publicKey = "", shortId = "")
             error = Engine.problem(n.json.toString())
             if (error.isEmpty()) { if (Session.upsert(n)) close() else error = Session.message }
         }) { Text("Saxla") }
@@ -260,11 +262,17 @@ private fun EditDialog(profile: Profile, close: () -> Unit) {
             field("Port", port, type = KeyboardType.Number) { port = it }
             field("UUID", p.userID, secret = true) { p = p.copy(userID = it.trim()) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((k, t) in listOf("ws" to "WebSocket", "xhttp" to "XHTTP")) FilterChip(p.network == k, { p = p.copy(network = k) }, { Text(t) })
+                for ((k, t) in listOf("ws" to "WebSocket", "xhttp" to "XHTTP", "tcp" to "Reality")) FilterChip(p.network == k, { p = p.copy(network = k) }, { Text(t) })
             }
-            field("Yol", p.path, secret = true) { p = p.copy(path = it.trim()) }
-            field("SNI", p.sni, "Boşdursa ünvanla eynidir") { p = p.copy(sni = it.trim()) }
-            field("Host", p.host, "Boşdursa ünvanla eynidir") { p = p.copy(host = it.trim()) }
+            if (p.isReality) {
+                field("Açıq açar", p.publicKey) { p = p.copy(publicKey = it.trim()) }
+                field("Qısa ID", p.shortId, "Serverdəki kimi") { p = p.copy(shortId = it.trim()) }
+                field("Bənzədiyi sayt", p.sni, "example.com") { p = p.copy(sni = it.trim()) }
+            } else {
+                field("Yol", p.path, secret = true) { p = p.copy(path = it.trim()) }
+                field("SNI", p.sni, "Boşdursa ünvanla eynidir") { p = p.copy(sni = it.trim()) }
+                field("Host", p.host, "Boşdursa ünvanla eynidir") { p = p.copy(host = it.trim()) }
+            }
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.tertiary)
         }
     })

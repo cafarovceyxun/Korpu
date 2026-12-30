@@ -12,12 +12,12 @@ Körpü-nün öz serveri yoxdur: sizə öz VLESS serverinizin linki və ya QR ko
 
 - **İki rejim.** «Brauzer və proqramlar» sistem proksisi ilə işləyir. «Bütün trafik» Terminal və oyunlar daxil hər şeyi VPN-dən keçirir.
 - **Özü bərpa olunur.** Bağlantı qırılsa yenidən qoşulur, server cavab verməsə növbətisinə keçir.
-- **Bloklanmaya davamlıdır.** Adi yol bağlıdırsa, domeni gizlədən (ECH) və ya salamlaşmanı parçalayan yola özü keçir, işləyəni yadda saxlayır. Serverin ünvanını şifrəli DNS ilə tapır. Ayar lazım deyil.
+- **Bloklanmaya davamlıdır.** Əvvəl domeni gizlədən yolu (ECH) sınayır, alınmasa adi və ya parçalanmış yola özü keçir. Serverin ünvanını şifrəli DNS ilə tapır. Ayar lazım deyil.
 - **VPN-siz saytlar.** Bank kimi saytları siyahıya yazırsınız, onlar birbaşa açılır.
 - **Domeni bir addımla dəyişir.** Ünvan, SNI və Host bütün serverlərdə birlikdə yenilənir.
 - **Canlı məlumat.** Sürət qrafiki, gecikmə, görünən IP və jurnal.
 
-Dəstəklənir: VLESS + TLS, WebSocket və XHTTP. Reality, gRPC və digər protokollar yoxdur.
+Dəstəklənir: VLESS + TLS (WebSocket və XHTTP) və VLESS + Reality (TCP, `xtls-rprx-vision`). gRPC və digər protokollar yoxdur.
 
 ## Quraşdırma
 
@@ -32,15 +32,17 @@ macOS 14 və ya yenisi, Apple Silicon (M1+) lazımdır.
 
 ## Bloklanan şəbəkələr
 
-Üç yol 1,5 saniyə fərqlə başlayır və ilk işləyən seçilir. Hansının işlədiyi jurnalda yazılır.
+Yollar bir-birinin ardınca başlayır və ilk işləyən seçilir. Hansının işlədiyi jurnalda yazılır.
 
 | Yol | Nə edir | Harada kömək edir |
 |---|---|---|
-| Adi | Chrome kimi görünən TLS | çox yerdə bəs edir |
-| ECH | yolda yalnız `cloudflare-ech.com` görünür | domen adla bloklananda; server Cloudflare arxasında olmalıdır |
-| Parçalama | domen heç bir hissədə bütöv olmur | sadə filtrlərdə; trafiki yığıb oxuyan filtrlərə kömək etmir |
+| 1. ECH | yolda yalnız `cloudflare-ech.com` görünür | domen adla bloklananda; server Cloudflare arxasında olmalıdır |
+| 2. Adi | Chrome kimi görünən TLS, domen açıqdır | ECH-in özü bağlı olanda |
+| 3. Parçalama | domen heç bir hissədə bütöv olmur | sadə filtrlərdə; trafiki yığıb oxuyan filtrlərə kömək etmir |
 
-ECH açarı DNS-dən yox, serverin özündən alınır, ona görə DNS-i bağlayan şəbəkədə də işləyir. Cloudflare-in özü bağlıdırsa, bu yolların heç biri kömək etmir. Serverdə mümkündürsə XHTTP işlədin: WebSocket-dən az seçilir.
+ECH-ə 2,5 saniyə üstünlük verilir ki, işlədiyi yerdə domen heç vaxt görünməsin.
+
+ECH açarı DNS-dən yox, serverin özündən alınır, ona görə DNS-i bağlayan şəbəkədə də işləyir. Cloudflare-in özü bağlıdırsa, Reality serverini ehtiyat kimi əlavə edin: o, Cloudflare-siz, birbaşa qoşulur. Serverdə mümkündürsə XHTTP işlədin: WebSocket-dən az seçilir.
 
 ## Mənbədən qurmaq
 
@@ -64,7 +66,7 @@ Engine/build.sh
 
 **iOS 17+.** `iOS/Korpu.xcodeproj` faylını Xcode-da açıb iPhone-a qurun. VPN simulyatorda işləmir. «Network Extension» icazəsi üçün ödənişli Apple Developer hesabı lazımdır; öz hesabınızla qurursunuzsa, komandanı, bundle identifikatorlarını və App Group adını dəyişin.
 
-**Android 9+.** Android Studio (SDK 37, NDK) lazımdır.
+**Android 9+.** Bildiriş panelinə qoşma düyməsi əlavə etmək olur (Ayarlar). Qurmaq üçün Android Studio (SDK 37, NDK) lazımdır.
 
 ```bash
 cd Android && ./gradlew installDebug

@@ -2,7 +2,7 @@ import Foundation
 
 /// Bir VLESS serveri. UUID və path sirdir: yalnız Keychain-də saxlanır, jurnala yazılmır.
 struct Profile: Codable, Identifiable, Equatable, Hashable {
-    enum Network: String, CaseIterable { case ws, xhttp }
+    enum Network: String, CaseIterable { case ws, xhttp, tcp }     // tcp yalnız Reality-dir
 
     var id = UUID()
     var name: String
@@ -15,6 +15,13 @@ struct Profile: Codable, Identifiable, Equatable, Hashable {
     var sni: String
     var mode: String?            // yalnız xhttp
     var fingerprint: String?
+    var publicKey: String?       // yalnız Reality
+    var shortId: String?         // yalnız Reality
+
+    /// Cloudflare-siz, birbaşa server: `sni` serverin özünü bənzətdiyi saytdır.
+    var isReality: Bool { network == Network.tcp.rawValue }
+    var kind: String { isReality ? "Reality" : network.uppercased() }
+    static let vision = "xtls-rprx-vision"
 
     enum LinkError: LocalizedError, Equatable {
         case notVless, badAddress, badID, unsupported(String)
@@ -34,10 +41,11 @@ struct Profile: Codable, Identifiable, Equatable, Hashable {
     }
 
     init(id: UUID = UUID(), name: String, address: String, port: Int, userID: String, network: String,
-         path: String, host: String, sni: String, mode: String? = nil, fingerprint: String? = nil) {
+         path: String, host: String, sni: String, mode: String? = nil, fingerprint: String? = nil,
+         publicKey: String? = nil, shortId: String? = nil) {
         self.id = id; self.name = name; self.address = address; self.port = port; self.userID = userID
         self.network = network; self.path = path; self.host = host; self.sni = sni
-        self.mode = mode; self.fingerprint = fingerprint
+        self.mode = mode; self.fingerprint = fingerprint; self.publicKey = publicKey; self.shortId = shortId
     }
 
     init(link: String) throws {
@@ -49,8 +57,16 @@ struct Profile: Codable, Identifiable, Equatable, Hashable {
         var q: [String: String] = [:]
         for item in c.queryItems ?? [] { if let v = item.value, !v.isEmpty { q[item.name] = v } }
         let security = q["security"] ?? "none"
-        guard security == "tls" else { throw LinkError.unsupported("security=\(security)") }
         let type = q["type"] ?? "tcp"
+        if security == "reality" {
+            guard ["tcp", "raw"].contains(type), q["flow"] == Self.vision else { throw LinkError.unsupported("Reality, type=\(type)") }
+            let title = c.fragment ?? "", sni = q["sni"] ?? ""
+            self.init(name: title.isEmpty ? "Reality" : title, address: address, port: port, userID: user, network: "tcp", path: "/",
+                      host: sni, sni: sni, fingerprint: q["fp"], publicKey: q["pbk"], shortId: q["sid"])
+            if let problem { throw AppError(problem) }
+            return
+        }
+        guard security == "tls" else { throw LinkError.unsupported("security=\(security)") }
         let network: String
         switch type {
         case "ws": network = "ws"
@@ -78,6 +94,10 @@ struct Profile: Codable, Identifiable, Equatable, Hashable {
         var c = URLComponents()
         c.scheme = "vless"; c.user = userID; c.host = address; c.port = port; c.fragment = name
         var q = [("encryption", "none"), ("security", "tls"), ("type", network), ("sni", sni), ("host", host), ("path", path)]
+        if isReality {
+            q = [("encryption", "none"), ("security", "reality"), ("type", "tcp"), ("flow", Self.vision), ("sni", sni),
+                 ("pbk", publicKey ?? ""), ("sid", shortId ?? "")]
+        }
         if let mode { q.append(("mode", mode)) }
         if let fingerprint { q.append(("fp", fingerprint)) }
         c.queryItems = q.map { URLQueryItem(name: $0.0, value: $0.1) }
@@ -92,12 +112,15 @@ struct Profile: Codable, Identifiable, Equatable, Hashable {
         if UUID(uuidString: userID) == nil { return "UUID düzgün deyil." }
         if !path.hasPrefix("/") { return "Yol «/» ilə başlamalıdır." }
         if !Self.isValidHost(sni) || !Self.isValidHost(host) { return "SNI və ya Host düzgün deyil." }
+        if isReality, (publicKey ?? "").range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) == nil { return "Açıq açar düzgün deyil." }
+        if isReality, (shortId ?? "").range(of: "^([0-9a-fA-F]{2}){0,8}$", options: .regularExpression) == nil { return "Qısa ID düzgün deyil." }
         if Network(rawValue: network) == nil { return "Növ düzgün deyil." }
         return nil
     }
 
     /// Domen bloklananda bir addımla keçid: ünvan, SNI və Host birlikdə dəyişir.
-    mutating func move(to domain: String) { address = domain; sni = domain; host = domain }
+    /// Reality-yə aid deyil: onun ünvanı serverin öz IP-sidir.
+    mutating func move(to domain: String) { if !isReality { address = domain; sni = domain; host = domain } }
 
     static func isValidDomain(_ s: String) -> Bool {
         s.range(of: #"^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$"#, options: .regularExpression) != nil

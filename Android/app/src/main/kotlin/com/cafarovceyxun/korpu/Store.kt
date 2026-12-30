@@ -27,18 +27,26 @@ data class Profile(
     val sni: String = "",
     val mode: String = "",
     val fingerprint: String = "",
+    val publicKey: String = "", // yalnız Reality
+    val shortId: String = "", // yalnız Reality
 ) {
     constructor(j: JSONObject) : this(
         j.getString("id"), j.getString("name"), j.getString("address"), j.getInt("port"), j.getString("userID"),
         j.getString("network"), j.getString("path"), j.getString("host"), j.getString("sni"), j.optString("mode"), j.optString("fingerprint"),
+        j.optString("publicKey"), j.optString("shortId"),
     )
 
     val json: JSONObject
         get() = JSONObject().put("id", id).put("name", name).put("address", address).put("port", port).put("userID", userID)
             .put("network", network).put("path", path).put("host", host).put("sni", sni).put("mode", mode).put("fingerprint", fingerprint)
+            .put("publicKey", publicKey).put("shortId", shortId)
 
-    /** Domen bloklananda bir addımla keçid: ünvan, SNI və Host birlikdə dəyişir. */
-    fun moved(domain: String) = copy(address = domain, sni = domain, host = domain)
+    /** Cloudflare-siz, birbaşa server: `sni` serverin özünü bənzətdiyi saytdır. */
+    val isReality get() = network == "tcp"
+    val kind get() = if (isReality) "Reality" else network.uppercase()
+
+    /** Domen bloklananda bir addımla keçid: ünvan, SNI və Host birlikdə dəyişir. Reality-yə aid deyil: ünvanı serverin öz IP-sidir. */
+    fun moved(domain: String) = if (isReality) this else copy(address = domain, sni = domain, host = domain)
     fun same(p: Profile) = copy(id = p.id, name = p.name) == p
 }
 

@@ -162,7 +162,7 @@ private fun Bridge(state: State, speed: Double, server: String) {
 private fun ServerPicker() {
     var open by remember { mutableStateOf(false) }
     val s = Session
-    fun title(p: Profile) = "${p.name} · ${p.network.uppercase()}"
+    fun title(p: Profile) = "${p.name} · ${p.kind}"
     ExposedDropdownMenuBox(open, { open = it && !s.busy }) {
         OutlinedTextField(
             s.current?.let(::title).orEmpty(), {}, readOnly = true, enabled = !s.busy, singleLine = true, label = { Text("Server") },

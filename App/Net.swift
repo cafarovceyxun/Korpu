@@ -63,7 +63,7 @@ enum Net {
     /// Hər serverə işləyən yolu tapır: hamısı bir müvəqqəti Xray prosesində, hər yol öz portunda. Cavab verməyən server nəticədə olmur.
     static func probe(_ profiles: [Profile]) async throws -> [UUID: Hit] {
         // Eyni domen bir dəfə axtarılır.
-        let places = Set(profiles.map { Lookup.Place(host: $0.address, port: $0.port) })
+        let places = Set(profiles.filter { !($0.isReality && Profile.isIPv4($0.address)) }.map { Lookup.Place(host: $0.address, port: $0.port) })
         let found = await withTaskGroup(of: (Lookup.Place, Lookup.Answer?).self) { g in
             for p in places { g.addTask { (p, await Lookup.find(p)) } }
             var r: [Lookup.Place: Lookup.Answer] = [:]
@@ -73,10 +73,9 @@ enum Net {
         var list: [(profile: Profile, route: Route, ech: String, port: Int)] = []
         for p in profiles {
             let a = found[.init(host: p.address, port: p.port)]
-            let first = Route.last(p.id)
             var target = p
             if let a { target.address = a.ip }
-            for route in [first] + Route.allCases.filter({ $0 != first }) where route != .ech || !(a?.ech ?? "").isEmpty {
+            for route in Route.order(p) where route != .ech || !(a?.ech ?? "").isEmpty {
                 if let port = XrayProcess.freePort() { list.append((target, route, a?.ech ?? "", port)) }
             }
         }
@@ -87,7 +86,7 @@ enum Net {
             for p in profiles { g.addTask { (p.id, await race(entries.filter { $0.profile.id == p.id })) } }
             var r: [UUID: Hit] = [:]
             for await (id, hit) in g { if var hit, let p = profiles.first(where: { $0.id == id }) {
-                hit.privateDNS = found[.init(host: p.address, port: p.port)]?.private ?? false
+                hit.privateDNS = found[.init(host: p.address, port: p.port)]?.private ?? p.isReality
                 hit.route.remember(id)
                 r[id] = hit
             } }
@@ -97,25 +96,42 @@ enum Net {
         return out
     }
 
-    /// Yollar 1,5 saniyə fərqlə başlayır, ilk işləyən seçilir: bağlanmış yol cavabsız qalır və onu axıra qədər gözləmək olmaz.
+    /// Yollar fərqlə, əvvəlki tez alınmasa dərhal başlayır və ilk işləyən seçilir: bağlanmış yol adətən cavabsız qalır.
+    /// ECH-in üstünlüyü böyükdür ki, yavaş şəbəkədə domen tələsik açılmasın.
     private static func race(_ list: [(profile: Profile, route: Route, ech: String, port: Int)]) async -> Hit? {
-        await withTaskGroup(of: Hit?.self) { g in
-            for (i, e) in list.enumerated() {
-                g.addTask {
-                    if i > 0 { try? await Task.sleep(for: .seconds(1.5 * Double(i))) }
-                    guard !Task.isCancelled, let ms = await latency(proxy: e.port) else { return nil }
-                    return Hit(ip: e.profile.address, route: e.route, ms: ms)
+        enum Event { case done(Hit?), next(Int) }
+        return await withTaskGroup(of: Event.self) { g in
+            var started = 0, running = 0
+            func start() {
+                guard started < list.count else { return }
+                let e = list[started]
+                started += 1; running += 1
+                let index = started
+                g.addTask { .done(await latency(proxy: e.port).map { Hit(ip: e.profile.address, route: e.route, ms: $0) }) }
+                g.addTask { try? await Task.sleep(for: .seconds(e.route == .ech ? 2.5 : 1.5)); return .next(index) }
+            }
+            start()
+            for await event in g {
+                switch event {
+                case .done(let hit?): g.cancelAll(); return hit
+                case .done(nil):
+                    running -= 1
+                    start()
+                    if running == 0 { g.cancelAll(); return nil }
+                case .next(let i): if i == started { start() }
                 }
             }
-            for await hit in g { if let hit { g.cancelAll(); return hit } }
             return nil
         }
     }
 }
 
 extension Route {
-    /// Son dəfə işləyən yol birinci sınanır.
-    static func last(_ id: UUID) -> Route { UserDefaults.standard.dictionary(forKey: "routes")?[id.uuidString].flatMap { ($0 as? String).flatMap(Route.init) } ?? .plain }
+    /// ECH həmişə birincidir ki, domen lazım olmayan yerdə görünməsin; qalan ikisindən son dəfə işləyən əvvəl gəlir.
+    static func order(_ p: Profile) -> [Route] {
+        p.isReality ? [.plain] : last(p.id) == .fragment ? [.ech, .fragment, .plain] : [.ech, .plain, .fragment]
+    }
+    private static func last(_ id: UUID) -> Route { UserDefaults.standard.dictionary(forKey: "routes")?[id.uuidString].flatMap { ($0 as? String).flatMap(Route.init) } ?? .plain }
     func remember(_ id: UUID) {
         var all = UserDefaults.standard.dictionary(forKey: "routes") ?? [:]
         all[id.uuidString] = rawValue

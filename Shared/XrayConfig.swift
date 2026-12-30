@@ -66,6 +66,14 @@ enum XrayConfig {
     }
 
     private static func outbound(_ p: Profile, tag: String, route: Route, ech: String) -> [String: Any] {
+        if p.isReality {
+            return ["tag": tag, "protocol": "vless",
+                    "streamSettings": ["network": "raw", "security": "reality",
+                                       "realitySettings": ["serverName": p.sni, "fingerprint": p.fingerprint ?? "chrome", "publicKey": p.publicKey ?? "",
+                                                           "shortId": p.shortId ?? "", "spiderX": "/"]] as [String: Any],
+                    "settings": ["vnext": [["address": p.address, "port": p.port,
+                                            "users": [["id": p.userID, "encryption": "none", "flow": Profile.vision]]] as [String: Any]]]]
+        }
         var tls: [String: Any] = ["serverName": p.sni]
         if let f = p.fingerprint { tls["fingerprint"] = f }
         if route == .ech {

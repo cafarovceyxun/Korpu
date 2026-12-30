@@ -71,7 +71,7 @@ struct ServersView: View {
                     .foregroundStyle(session.selected == p.id ? Color.bridge : .secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(p.name).foregroundStyle(.primary)
-                    Text("\(p.address) · \(p.network.uppercased())").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text("\(p.address) · \(p.kind)").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 status(p)
@@ -217,10 +217,16 @@ struct EditServer: View {
                     LabeledContent("Ünvan") { TextField("vpn.example.com", text: $draft.address).keyboardType(.URL) }
                     LabeledContent("Port") { TextField("443", value: $draft.port, format: .number.grouping(.never)).keyboardType(.numberPad) }
                     LabeledContent("UUID") { SecureField("Məcburi", text: $draft.userID) }
-                    Picker("Növ", selection: $draft.network) { Text("WebSocket").tag("ws"); Text("XHTTP").tag("xhttp") }
-                    LabeledContent("Yol") { SecureField("/", text: $draft.path) }
-                    LabeledContent("SNI") { TextField("Boşdursa ünvanla eynidir", text: $draft.sni).keyboardType(.URL) }
-                    LabeledContent("Host") { TextField("Boşdursa ünvanla eynidir", text: $draft.host).keyboardType(.URL) }
+                    Picker("Növ", selection: $draft.network) { Text("WebSocket").tag("ws"); Text("XHTTP").tag("xhttp"); Text("Reality").tag("tcp") }
+                    if draft.isReality {
+                        LabeledContent("Açıq açar") { TextField("Məcburi", text: $draft.publicKey ?? "") }
+                        LabeledContent("Qısa ID") { TextField("Serverdəki kimi", text: $draft.shortId ?? "") }
+                        LabeledContent("Bənzədiyi sayt") { TextField("example.com", text: $draft.sni).keyboardType(.URL) }
+                    } else {
+                        LabeledContent("Yol") { SecureField("/", text: $draft.path) }
+                        LabeledContent("SNI") { TextField("Boşdursa ünvanla eynidir", text: $draft.sni).keyboardType(.URL) }
+                        LabeledContent("Host") { TextField("Boşdursa ünvanla eynidir", text: $draft.host).keyboardType(.URL) }
+                    }
                 }
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 if let error { Text(error).foregroundStyle(Color.upload) }
@@ -236,8 +242,7 @@ struct EditServer: View {
 
     private func save() {
         var p = draft
-        if p.sni.isEmpty { p.sni = p.address }
-        if p.host.isEmpty { p.host = p.sni }
+        p.tidy()
         if p.name.isEmpty { p.name = p.address }
         error = p.problem
         if error == nil, session.upsert(p) { dismiss() }

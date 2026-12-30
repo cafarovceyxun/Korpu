@@ -19,17 +19,21 @@ type Profile struct {
 	Address     string `json:"address"`
 	Port        int    `json:"port"`
 	UserID      string `json:"userID"`
-	Network     string `json:"network"` // ws, xhttp
+	Network     string `json:"network"` // ws, xhttp, tcp (yalnız Reality)
 	Path        string `json:"path"`
 	Host        string `json:"host"`
 	SNI         string `json:"sni"`
 	Mode        string `json:"mode,omitempty"` // yalnız xhttp
 	Fingerprint string `json:"fingerprint,omitempty"`
+	PublicKey   string `json:"publicKey,omitempty"` // yalnız Reality
+	ShortID     string `json:"shortId,omitempty"`   // yalnız Reality
 }
 
 var (
 	uuidRE   = regexp.MustCompile(`^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`)
 	domainRE = regexp.MustCompile(`^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$`)
+	keyRE    = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+	shortRE  = regexp.MustCompile(`^([0-9a-fA-F]{2}){0,8}$`)
 	ruleRE   = regexp.MustCompile(`^([a-z0-9-]+\.)*[a-z0-9-]{2,}$`)
 
 	errNotVless   = errors.New("Bu, vless:// linki deyil.")
@@ -75,10 +79,14 @@ func parseLink(link string) (p Profile, err error) {
 	if err != nil {
 		return p, errBadAddress
 	}
-	if s := first(q.Get("security"), "none"); s != "tls" {
+	network := first(q.Get("type"), "tcp")
+	switch s := first(q.Get("security"), "none"); s {
+	case "tls":
+	case "reality":
+		return parseReality(u, port, user, network, q)
+	default:
 		return p, fmt.Errorf("Bu link növü dəstəklənmir: security=%s.", s)
 	}
-	network := first(q.Get("type"), "tcp")
 	switch network {
 	case "ws", "xhttp":
 	case "splithttp":
@@ -94,9 +102,29 @@ func parseLink(link string) (p Profile, err error) {
 	}, nil
 }
 
+const vision = "xtls-rprx-vision"
+
+// parseReality Cloudflare-siz, birbaşa server: `sni` serverin özünü bənzətdiyi saytdır, ünvanla əlaqəsi yoxdur.
+func parseReality(u *url.URL, port int, user, network string, q url.Values) (p Profile, err error) {
+	if (network != "tcp" && network != "raw") || q.Get("flow") != vision {
+		return p, fmt.Errorf("Reality yalnız type=tcp və flow=%s ilə dəstəklənir.", vision)
+	}
+	p = Profile{ID: newID(), Name: first(u.Fragment, "Reality"), Address: u.Hostname(), Port: port, UserID: user, Network: "tcp", Path: "/",
+		Host: q.Get("sni"), SNI: q.Get("sni"), Fingerprint: q.Get("fp"), PublicKey: q.Get("pbk"), ShortID: q.Get("sid")}
+	if s := p.problem(); s != "" {
+		return Profile{}, errors.New(s)
+	}
+	return p, nil
+}
+
+func (p Profile) reality() bool { return p.Network == "tcp" }
+
 func (p Profile) link() string {
 	esc := func(s string) string { return strings.ReplaceAll(url.QueryEscape(s), "+", "%20") }
 	q := [][2]string{{"encryption", "none"}, {"security", "tls"}, {"type", p.Network}, {"sni", p.SNI}, {"host", p.Host}, {"path", p.Path}}
+	if p.reality() {
+		q = [][2]string{{"encryption", "none"}, {"security", "reality"}, {"type", "tcp"}, {"flow", vision}, {"sni", p.SNI}, {"pbk", p.PublicKey}, {"sid", p.ShortID}}
+	}
 	if p.Mode != "" {
 		q = append(q, [2]string{"mode", p.Mode})
 	}
@@ -127,7 +155,11 @@ func (p Profile) problem() string {
 		return "Yol «/» ilə başlamalıdır."
 	case !validHost(p.SNI) || !validHost(p.Host):
 		return "SNI və ya Host düzgün deyil."
-	case p.Network != "ws" && p.Network != "xhttp":
+	case p.reality() && !keyRE.MatchString(p.PublicKey):
+		return "Açıq açar düzgün deyil."
+	case p.reality() && !shortRE.MatchString(p.ShortID):
+		return "Qısa ID düzgün deyil."
+	case p.Network != "ws" && p.Network != "xhttp" && !p.reality():
 		return "Növ düzgün deyil."
 	}
 	return ""

@@ -67,7 +67,7 @@ struct ServersView: View {
                         .foregroundStyle(session.active?.id == p.id ? Color.bridge : .secondary).frame(width: 20)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(p.name).font(.body.weight(.medium))
-                        Text("\(p.address) · \(p.network.uppercased())").font(.callout).foregroundStyle(.secondary)
+                        Text("\(p.address) · \(p.kind)").font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
                     status(p)
@@ -151,10 +151,16 @@ struct EditServer: View {
                 TextField("Ünvan", text: $draft.address)
                 TextField("Port", value: $draft.port, format: .number.grouping(.never))
                 SecureField("UUID", text: $draft.userID)
-                Picker("Növ", selection: $draft.network) { Text("WebSocket").tag("ws"); Text("XHTTP").tag("xhttp") }
-                SecureField("Yol", text: $draft.path)
-                TextField("SNI", text: $draft.sni, prompt: Text("Boşdursa ünvanla eynidir"))
-                TextField("Host", text: $draft.host, prompt: Text("Boşdursa ünvanla eynidir"))
+                Picker("Növ", selection: $draft.network) { Text("WebSocket").tag("ws"); Text("XHTTP").tag("xhttp"); Text("Reality").tag("tcp") }
+                if draft.isReality {
+                    TextField("Açıq açar", text: $draft.publicKey ?? "")
+                    TextField("Qısa ID", text: $draft.shortId ?? "")
+                    TextField("Bənzədiyi sayt", text: $draft.sni, prompt: Text("example.com"))
+                } else {
+                    SecureField("Yol", text: $draft.path)
+                    TextField("SNI", text: $draft.sni, prompt: Text("Boşdursa ünvanla eynidir"))
+                    TextField("Host", text: $draft.host, prompt: Text("Boşdursa ünvanla eynidir"))
+                }
             }
             .formStyle(.grouped)
             HStack {
@@ -163,8 +169,7 @@ struct EditServer: View {
                 Button("Ləğv et", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Saxla") {
                     var p = draft
-                    if p.sni.isEmpty { p.sni = p.address }
-                    if p.host.isEmpty { p.host = p.sni }
+                    p.tidy()
                     if p.name.isEmpty { p.name = p.address }
                     error = p.problem
                     if error == nil, session.upsert(p) { dismiss() }

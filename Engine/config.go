@@ -69,6 +69,12 @@ func makeConfig(p Profile, w way, direct []string, tun bool) (*core.Config, erro
 var testCA string // testlərdə özü imzalanmış sertifikatın faylı
 
 func vless(p Profile, w way) obj {
+	if p.reality() {
+		return obj{"tag": "vpn", "protocol": "vless",
+			"streamSettings": obj{"network": "raw", "security": "reality", "realitySettings": obj{"serverName": p.SNI, "fingerprint": first(p.Fingerprint, "chrome"),
+				"publicKey": p.PublicKey, "shortId": p.ShortID, "spiderX": "/"}},
+			"settings": obj{"vnext": []obj{{"address": w.ip, "port": p.Port, "users": []obj{{"id": p.UserID, "encryption": "none", "flow": vision}}}}}}
+	}
 	tls := obj{"serverName": p.SNI}
 	if testCA != "" {
 		tls["certificates"] = []obj{{"usage": "verify", "certificateFile": testCA}}
