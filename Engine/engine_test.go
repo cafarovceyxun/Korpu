@@ -51,10 +51,16 @@ func TestLinks(t *testing.T) {
 	}
 	for _, bad := range []string{"https://example.com", "vless://səhv@example.com:443?security=tls&type=ws",
 		"vless://" + id + "@example.com?security=tls&type=ws", "vless://" + id + "@example.com:443?type=ws",
-		"vless://" + id + "@example.com:443?security=tls&type=grpc"} {
+		"vless://" + id + "@example.com:443?security=tls&type=grpc",
+		"vless://" + id + "@203.0.113.7:443?security=reality&type=tcp&flow=xtls-rprx-vision&sni=a.example.com&pbk=qısa",
+		"vless://" + id + "@203.0.113.7:443?security=reality&type=tcp&sni=a.example.com&pbk=" + strings.Repeat("A", 43)} {
 		if _, err := parseLink(bad); err == nil {
 			t.Error("qəbul olundu:", bad)
 		}
+	}
+	re, err := parseLink("vless://" + id + "@203.0.113.7:443?encryption=none&security=reality&type=tcp&flow=xtls-rprx-vision&sni=site.example.com&fp=chrome&pbk=" + strings.Repeat("A", 43) + "&sid=0a1b#Birbaşa")
+	if back, _ := parseLink(re.link()); err != nil || !re.reality() || re.SNI != "site.example.com" || re.ShortID != "0a1b" || back.PublicKey != re.PublicKey || back.Name != "Birbaşa" {
+		t.Fatal(re, err)
 	}
 	odd := ws
 	odd.Name, odd.Path, odd.Fingerprint = "Ev & iş + ə", "/a b?ed=1&x=+", "chrome"

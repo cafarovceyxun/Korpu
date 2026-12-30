@@ -153,22 +153,21 @@ func TestRoutes(t *testing.T) {
 			t.Fatalf("%q gözlənilirdi: %q %v %v", route, w.route, err, d)
 		}
 	}
-	ban()
-	expect(plain, time.Second)
-	ban("site.example")
-	expect(hidden, 3*time.Second)
-	expect(hidden, time.Second) // yadda qalıb, gözləmə yoxdur
-	memory.routes = nil
-	Remember(dir)
-	if remembered("R") != hidden {
-		t.Error("yol faylda saxlanmayıb")
-	}
+	ban("site.example") // domen açıq görünsə bağlantı ölür: ECH onu heç vaxt göstərməməlidir
+	expect(hidden, time.Second)
+	ban("public.example") // ECH-in özü bağlıdır
+	expect(plain, 4*time.Second)
 	ban("site.example", "public.example")
 	expect(fragment, 6*time.Second)
+	expect(fragment, 4*time.Second) // yadda qalıb, adi yolu gözləmir
+	memory.routes = nil
+	Remember(dir)
+	if remembered("R") != fragment {
+		t.Error("yol faylda saxlanmayıb")
+	}
 
 	// Açar dəyişəndə tunel özü təzələyir, qırılmır.
 	ban("site.example")
-	remember("R", hidden)
 	oldTick, oldRenew := tick, renew
 	tick, renew = 100*time.Millisecond, 300*time.Millisecond
 	defer func() { tick, renew = oldTick, oldRenew }()

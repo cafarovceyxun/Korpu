@@ -10,10 +10,22 @@ android {
         applicationId = "com.cafarovceyxun.korpu"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
+    // Açar yalnız release.sh ilə verilir, repoda saxlanmır.
+    signingConfigs {
+        System.getenv("KORPU_KEYSTORE")?.let { path ->
+            create("release") {
+                storeFile = file(path)
+                storePassword = System.getenv("KORPU_PASSWORD")
+                keyAlias = "korpu"
+                keyPassword = System.getenv("KORPU_PASSWORD")
+            }
+        }
+    }
+    buildTypes { release { signingConfig = signingConfigs.findByName("release") } }
     buildFeatures { compose = true }
     packaging { jniLibs.useLegacyPackaging = true } // mühərrik böyükdür, APK-da sıxılmış qalır
     lint { disable += "OldTargetApi" }

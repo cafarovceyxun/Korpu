@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
         Session.load(this)
         if (savedInstanceState == null) {
             link = intent.dataString
-            if (Session.settings.connectOnLaunch) connect()
+            if (Session.settings.connectOnLaunch || QuickTile.takeRequest()) connect()
         }
         setContent { AppTheme { Root(link, { link = it }, ::toggle) } }
     }
@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.dataString?.let { link = it }
+        if (QuickTile.takeRequest()) connect()
     }
 
     private fun toggle() = if (Session.busy) Session.disconnect(this) else connect()

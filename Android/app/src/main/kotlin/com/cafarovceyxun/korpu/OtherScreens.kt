@@ -3,6 +3,7 @@ package com.cafarovceyxun.korpu
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings as System
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +80,7 @@ fun SettingsScreen(modifier: Modifier) {
         Toggle("Körpü açılanda dərhal qoş", s.connectOnLaunch) { Session.change(s.copy(connectOnLaunch = it)) }
         Toggle("Seçilmiş server işləməsə, digərini sına", s.failover) { Session.change(s.copy(failover = it)) }
         Toggle("Bağlantı qırılanda bildiriş göstər", s.notify) { Session.change(s.copy(notify = it)) }
+        if (Build.VERSION.SDK_INT >= 33) Item("Bildiriş panelinə düymə əlavə et", "Tətbiqi açmadan qoşmaq və ayırmaq üçün.") { QuickTile.offer(context) }
         Item("Həmişə açıq VPN", "Telefon açılanda qoşulsun, VPN-siz internet bağlansın. Android ayarlarında açılır.") {
             context.startActivity(Intent(System.ACTION_VPN_SETTINGS))
         }

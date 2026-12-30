@@ -44,6 +44,7 @@ object Session {
     private var lastPoll = 0L
 
     val busy get() = state != State.Off
+    /** Ekran açıq olmayanda `active` yenilənmir, ona görə seçilmiş server göstərilir. */
     val current get() = profiles.find { it.id == active } ?: profiles.find { it.id == selected }
 
     fun load(c: Context) {
@@ -67,7 +68,7 @@ object Session {
 
     fun disconnect(c: Context) { if (busy && state != State.Stopping) Tunnel.stop(c) }
 
-    fun stopping() { if (busy) state = State.Stopping }
+    fun stopping() { if (busy) state = State.Stopping; QuickTile.refresh() }
 
     fun changed(s: String, text: String) {
         if (state == State.Stopping && s != "off") return
@@ -76,6 +77,7 @@ object Session {
             message = text
             samples.clear()
         } else if (state == State.On) message = ""
+        QuickTile.refresh()
     }
 
     /** Ekran açıq olduqca saniyədə bir çağırılır. */

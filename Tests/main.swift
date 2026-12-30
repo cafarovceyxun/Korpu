@@ -17,6 +17,15 @@ rejects("vless://\(id)@example.com?security=tls&type=ws", "portsuz link")
 rejects("vless://\(id)@example.com:443?type=ws", "tls olmayan link")
 rejects("vless://\(id)@example.com:443?security=tls&type=grpc", "dəstəklənməyən tip")
 
+let key = String(repeating: "A", count: 43)
+let re = try Profile(link: "vless://\(id)@203.0.113.7:443?security=reality&type=tcp&flow=xtls-rprx-vision&sni=site.example.com&fp=chrome&pbk=\(key)&sid=0a1b#Birbaşa")
+var reBack = try Profile(link: re.link); reBack.id = re.id
+var reMoved = re; reMoved.move(to: "media.example.com")
+expect(re.isReality && re.shortId == "0a1b" && reBack == re && reMoved == re, "reality linki itkisizdir, domen dəyişmə ona toxunmur")
+rejects("vless://\(id)@203.0.113.7:443?security=reality&type=tcp&sni=a.example.com&pbk=\(key)", "flow-suz reality")
+rejects("vless://\(id)@203.0.113.7:443?security=reality&type=tcp&flow=xtls-rprx-vision&sni=a.example.com&pbk=qisa", "səhv reality açarı")
+expect(Route.order(ws).first == .ech && Route.order(re) == [.plain], "ECH birinci yoldur, reality-də yalnız adi yol")
+
 var odd = ws; odd.name = "Ev & iş + ə"; odd.path = "/a b?ed=1&x=+"; odd.fingerprint = "chrome"
 var back = try Profile(link: odd.link); back.id = odd.id
 expect(back == odd, "link → profil → link itkisizdir")
@@ -56,7 +65,12 @@ func accepts(_ d: Data) throws -> Bool {
     t.waitUntilExit()
     return t.terminationStatus == 0
 }
-for p in [ws, x] {
+let keys = Process(), keyOut = Pipe()
+keys.executableURL = URL(fileURLWithPath: CommandLine.arguments[1]); keys.arguments = ["x25519"]; keys.standardOutput = keyOut
+try keys.run()
+let pair = String(decoding: keyOut.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").map { String($0.split(separator: " ").last!) }
+var real = re; real.publicKey = pair[1]
+for p in [ws, x, real] {
     expect(try accepts(XrayConfig.make(p, mode: .proxy, direct: ["az"])), "xray: \(p.network), proksi")
     expect(try accepts(XrayConfig.make(p, mode: .tunnel, direct: ["az"])), "xray: \(p.network), bütün trafik")
 }

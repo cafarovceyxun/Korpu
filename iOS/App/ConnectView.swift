@@ -59,7 +59,7 @@ struct ConnectView: View {
             Text("Server")
             Spacer()
             Picker("Server", selection: $session.selected) {
-                ForEach(session.profiles) { p in Text("\(p.name) · \(p.network.uppercased())").tag(Optional(p.id)) }
+                ForEach(session.profiles) { p in Text("\(p.name) · \(p.kind)").tag(Optional(p.id)) }
             }
             .labelsHidden().disabled(session.isBusy)
         }

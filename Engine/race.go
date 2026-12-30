@@ -6,7 +6,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -42,6 +41,7 @@ func (w way) label() string {
 
 var (
 	head  = 1500 * time.Millisecond // növbəti yolun gözləmə vaxtı
+	lead  = 2500 * time.Millisecond // ECH-in üstünlüyü: yavaş şəbəkədə domen tələsik açılmasın
 	known sync.Map                  // domen → son tapılan IP
 
 	memory struct {
@@ -105,20 +105,26 @@ func echKey(ctx context.Context, p Profile, ip string) ([]byte, error) {
 	return ech.Key(ctx, net.JoinHostPort(ip, strconv.Itoa(p.Port)))
 }
 
-// find serverə işləyən yolu tapır. Yollar `head` fərqi ilə, əvvəlki tez alınmasa dərhal başlayır və ilk işləyən seçilir:
-// bağlanmış yol adətən cavabsız qalır və onu axıra qədər gözləmək olmaz. Son dəfə işləyən yol birinci sınanır.
+// routes sınanacaq yolların sırasıdır. ECH həmişə birincidir ki, domen lazım olmayan yerdə görünməsin;
+// qalan ikisindən son dəfə işləyən əvvəl gəlir. Reality-də gizlədiləsi domen yoxdur.
+func routes(p Profile) []string {
+	switch {
+	case p.reality():
+		return []string{plain}
+	case remembered(p.ID) == fragment:
+		return []string{hidden, fragment, plain}
+	}
+	return []string{hidden, plain, fragment}
+}
+
+// find serverə işləyən yolu tapır. Yollar fərqlə, əvvəlki tez alınmasa dərhal başlayır və ilk işləyən seçilir:
+// bağlanmış yol adətən cavabsız qalır və onu axıra qədər gözləmək olmaz.
 func find(ctx context.Context, p Profile) (way, error) {
 	ip, private, err := resolve(ctx, p.Address)
 	if err != nil {
 		return way{}, err
 	}
-	first := remembered(p.ID)
-	routes := []string{first}
-	for _, r := range []string{plain, hidden, fragment} {
-		if r != first {
-			routes = append(routes, r)
-		}
-	}
+	routes := routes(p)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	results := make(chan *way, len(routes))
@@ -151,10 +157,14 @@ func find(ctx context.Context, p Profile) (way, error) {
 			return way{}, errBlocked
 		case <-next.C:
 			if len(routes) > 0 {
+				wait := head
+				if routes[0] == hidden {
+					wait = lead
+				}
 				go try(routes[0])
-				routes = slices.Delete(routes, 0, 1)
+				routes = routes[1:]
 				running++
-				next.Reset(head)
+				next.Reset(wait)
 			}
 		case w := <-results:
 			running--

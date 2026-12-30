@@ -106,7 +106,7 @@ struct ConnectView: View {
     private var options: some View {
         Form {
             Picker("Server", selection: $session.selected) {
-                ForEach(session.profiles) { p in Text("\(p.name) · \(p.network.uppercased())").tag(Optional(p.id)) }
+                ForEach(session.profiles) { p in Text("\(p.name) · \(p.kind)").tag(Optional(p.id)) }
             }
             Picker("Nə keçsin", selection: $session.settings.mode) {
                 Text("Brauzer və proqramlar").tag("proxy")
