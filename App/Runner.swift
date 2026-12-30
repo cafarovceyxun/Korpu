@@ -8,7 +8,7 @@ enum TunnelMode: String, CaseIterable, Identifiable {
 
 /// Xray-i ya adi istifadəçi prosesi (proksi), ya da root xidməti (bütün trafik) kimi işlədir.
 protocol Runner: AnyObject {
-    func start(_ p: Profile, direct: [String]) async throws
+    func start(_ p: Profile, route: Route, direct: [String]) async throws
     func stop() async
     /// İşləyirmi və son sorğudan bəri yığılan jurnal.
     func poll() async -> (running: Bool, log: [String])
@@ -29,8 +29,8 @@ final class LocalRunner: Runner {
     }()
     private let xray = XrayProcess()
 
-    func start(_ p: Profile, direct: [String]) async throws {
-        let config = try XrayConfig.make(p, mode: .proxy, direct: direct)
+    func start(_ p: Profile, route: Route, direct: [String]) async throws {
+        let config = try XrayConfig.make(p, mode: .proxy, route: route, direct: direct)
         try await offMain { [xray] in
             Self.killLeftover()
             try xray.start(binary: Self.binary, config: config, ports: [Ports.proxy, Ports.metrics], redact: p.redact)
@@ -68,24 +68,66 @@ enum HelperService {
         if !isReady { throw NeedsApproval() }
     }
 
+    /// Tətbiqin imza növü dəyişəndə (məs. DMG-dən öz qurmanıza keçid) launchd xidməti köhnə qeydiyyatla işə sala bilmir.
+    static func renew() async throws {
+        try? await service.unregister()
+        try await Task.sleep(for: .seconds(1))     // dərhal qeydiyyat bəzən rədd olunur
+        try ensure()
+    }
+
     struct NeedsApproval: LocalizedError {
         var errorDescription: String? { "«Bütün trafik» rejimi üçün Sistem Ayarlarında Körpü-yə bir dəfə icazə verin." }
     }
 }
 
 final class HelperRunner: Runner {
+    /// `Korpu --check-service`: VPN-i qoşmadan yalnız sistem xidmətini yoxlayır, lazım gəlsə təmir edir.
+    static func check() async -> Bool {
+        let r = HelperRunner()
+        do {
+            try HelperService.ensure()
+            let ok = try await r.open { print($0) }
+            await r.stop()
+            print(ok ? "xidmət işləyir" : "xidmət açılmadı")
+            return ok
+        } catch { print(error.localizedDescription); return false }
+    }
+
+
     private var connection: NSXPCConnection?
 
-    func start(_ p: Profile, direct: [String]) async throws {
+    func start(_ p: Profile, route: Route, direct: [String]) async throws {
         try HelperService.ensure()
         let data = try JSONEncoder().encode(p)
+        guard try await open() else { throw AppError("Sistem xidməti açılmır. Mac-i yenidən başladıb bir də yoxlayın.") }
+        let failure: String? = await call("Sistem xidməti cavab vermir. Yenidən «Qoş» basın.", timeout: 20) { $0.start(profile: data, route: route.rawValue, direct: direct, reply: $1) }
+        if let failure { await stop(); throw AppError(failure) }
+    }
+
+    /// Xidmətə qoşulur, cavab vermirsə qeydiyyatını təzələyir. macOS başqa imzaya bağlı köhnə qeydiyyatı uğursuz açılışdan
+    /// yalnız 10 saniyə sonra ləğv edir; ondan tez təzələmək köhnə imzanı geri yazır, ona görə ikinci cəhd gözləyir.
+    func open(_ log: (String) -> Void = { _ in }) async throws -> Bool {
+        for attempt in 0..<3 {
+            if attempt > 0 {
+                if attempt > 1 { try await Task.sleep(for: .seconds(12)) }
+                log("qeydiyyat təzələnir (\(attempt))")
+                try await HelperService.renew()
+            }
+            connect()
+            if await call(false, timeout: 6, { h, done in h.status { _, _ in done(true) } }) { return true }
+            log("cavab yoxdur")
+            connection?.invalidate()
+            connection = nil
+        }
+        return false
+    }
+
+    private func connect() {
         let c = NSXPCConnection(machServiceName: HelperInfo.service, options: .privileged)
         c.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
         c.setCodeSigningRequirement(HelperInfo.requirement(HelperInfo.service))
         c.resume()
         connection = c
-        let failure: String? = await call("Sistem xidməti cavab vermir. Ayarlar → «Xidməti sil», sonra «Quraşdır» basın.", timeout: 20) { $0.start(profile: data, direct: direct, reply: $1) }
-        if let failure { await stop(); throw AppError(failure) }
     }
 
     func stop() async {
