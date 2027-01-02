@@ -4,6 +4,8 @@ macOS, iOS və Android üçün sadə VLESS VPN tətbiqi. Bağlantını [Xray-cor
 
 *A small VLESS client for macOS, iOS and Android. The interface is in Azerbaijani. [English summary](#english)*
 
+Sayt və digər layihələr: [cafarovceyxun.com](https://cafarovceyxun.com)
+
 ![Körpü qoşulub](docs/connected.png)
 
 Körpü-nün öz serveri yoxdur: sizə öz VLESS serverinizin linki və ya QR kodu lazımdır.
